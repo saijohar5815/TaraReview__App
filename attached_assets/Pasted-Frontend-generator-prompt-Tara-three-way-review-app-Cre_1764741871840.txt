@@ -1,0 +1,167 @@
+Frontend generator prompt — Tara three-way review app
+
+Create a production-ready frontend web application for Tara, an HR voice assistant that runs a simultaneous three-way performance review between an Employee, their Manager, and HR (or recorder). Do not include Vapi-specific SDK code — use generic adapter hooks/placeholders so backend/voice SDKs can be wired later.
+
+Goal
+
+Build a single-page web app that enables three participants to join a live voice review, capture consent (audio + UI), guide the structured review (OKRs + competencies), surface bias flags, compute provisional scores, and export required artifacts (audio URI, diarized transcript JSON, bias report, scoring worksheet, rationale, audit log).
+
+Tech stack (required)
+
+React + TypeScript (use Vite)
+
+TailwindCSS for styling
+
+WebRTC for peer audio (use a clear adapter/service layer so it can be swapped)
+
+State: React Context + hooks
+
+Local persistence: IndexedDB or localStorage for drafts
+
+Testing: React Testing Library + Jest (unit tests)
+
+Storybook for component previews
+
+Must-have screens & components
+
+Landing / Session Invite
+
+Role selection (Employee / Manager / HR), name, email, session code.
+
+Show session duration and OKR framework.
+
+Consent Modal
+
+Show consent text (purpose, retention, access rights, bias handling).
+
+Buttons: “I consent (Start audio capture)” / “I do not consent”.
+
+On consent: trigger a voice-record adapter to capture a short consent phrase (e.g., “I, <name>, consent to this review…”).
+
+Main Meeting Screen
+
+Participant list (status: connected, muted, speaking).
+
+Live transcript panel with speaker diarization markers.
+
+Assistant prompt area (shows Tara's current prompt).
+
+Controls: Mute, Leave, Raise hand, Record toggle (Manager/HR control), Snapshot transcript.
+
+Reconnect modal/flow for disconnected participants.
+
+Structured Review Panel
+
+OKRs: list Key Results with Employee self-rating, Manager rating, evidence input (text/link/numeric), "needs review" toggle.
+
+Competencies: STAR input blocks for 1–2 examples from Employee & Manager.
+
+Inline bias flagging UI where assistant suggestions and rephrases appear.
+
+Synthesis & Scoring
+
+Provisional score calculation (configurable weights).
+
+Visual diff (Employee vs Manager ratings) and "needs review" list.
+
+SMART action items input (2–4 items, owner, metric, deadline).
+
+Export / Publish
+
+Final consent capture before publish.
+
+Produce downloadable artifacts and example POST payloads to an HR endpoint:
+
+Combined audio URI(s)
+
+Diarized transcript JSON
+
+Bias report JSON + summary
+
+Scoring worksheet JSON
+
+Rationale summary
+
+Interaction audit log
+
+Architecture & integration points
+
+Provide a services/ adapter layer with clear functions but no vendor-specific code, e.g.:
+
+initAudioAdapter(config)
+
+joinAudioSession(sessionId, role)
+
+startRecording() / stopRecording()
+
+captureConsentPhrase(name)
+
+requestDiarizedTranscript(recordingId)
+
+uploadArtifact(blob, metadata)
+
+config.example.ts with placeholders: AUDIO_ADAPTER_URL, HR_API_BASE, RETENTION_MONTHS.
+
+Mock backend handlers (MSW) for offline dev and tests.
+
+UX & copy rules
+
+Assistant prompts displayed must be ≤30 words when possible.
+
+Tone: neutral, evidence-seeking, respectful.
+
+When bias is detected, show suggested rephrases and a “reframe” button.
+
+Accessibility: ARIA roles, keyboard navigation, label every control.
+
+Error handling & offline
+
+Persist draft state automatically on disconnect.
+
+If a participant disconnects, allow auto-rejoin; otherwise allow resuming the draft and scheduling a follow-up.
+
+If consent is withdrawn mid-session: stop recording, mark session canceled, and remove unpublished artifacts.
+
+Tests, docs, and deliverables
+
+Provide at least:
+
+App skeleton with routes and core components.
+
+services/audioAdapter.ts (adapter stubs + TODOs).
+
+components/ConsentModal.tsx, ParticipantList.tsx, LiveTranscript.tsx, OKRPanel.tsx, ScoringPanel.tsx, ExportModal.tsx.
+
+utils/scoring.ts with scoring algorithm and unit tests.
+
+Example unit tests for consent flow, scoring computation, and reconnect.
+
+README.md with run instructions, architecture diagram, wiring instructions for audio/assistant backend, and QA checklist.
+
+Storybook stories for main components (consent, meeting with one offline participant, OKR item with discrepancy, bias flagged).
+
+Acceptance criteria (QA checklist to verify)
+
+Three participants can join a simulated session (WebRTC can be mocked) and see speaking indicators.
+
+Consent is recorded in UI state and captured via the captureConsentPhrase adapter stub.
+
+Assistant prompts appear in UI; transcript shows diarized speaker labels (simulated).
+
+Export button generates JSON artifacts that conform to example schemas and POSTs successfully to mock HR API.
+
+Drafts persist on reload/disconnect and can be resumed.
+
+Keyboard navigation and ARIA roles are in place for key actions.
+
+Output format requested
+
+Return a concise project prompt the frontend dev or AI code generator can use directly. Include:
+
+A short one-paragraph summary (purpose + MVP scope).
+
+The full technical requirements (stack + integration points) in bullet form.
+
+A prioritized component list + acceptance criteria.
+
+A minimal example of services/audioAdapter.ts with stub functions and TODO comments for wiring the real voice/diarization SDK.
