@@ -1,3 +1,5 @@
+import Vapi from "@vapi-ai/web";
+
 export interface AudioConfig {
   deviceId?: string;
   echoCancellation?: boolean;
@@ -45,54 +47,111 @@ export interface AudioAdapter {
   onStatusChange: (callback: (status: AudioSession['status']) => void) => void;
 }
 
-// Mock implementation
-export class MockAudioAdapter implements AudioAdapter {
+export class VapiAudioAdapter implements AudioAdapter {
+  private vapi: Vapi;
   private listeners: ((entry: TranscriptEntry) => void)[] = [];
   private statusListeners: ((status: AudioSession['status']) => void)[] = [];
-  private interval: NodeJS.Timeout | null = null;
+  private currentSessionId: string | null = null;
+  
+  // Configuration
+  private readonly PUBLIC_KEY = "3d010371-bfdb-4a74-9ac8-a45e035fa9d6";
+  private readonly ASSISTANT_ID = "2261f63c-15b9-4d72-8386-e1c4cd6cd63b";
+
+  constructor() {
+    this.vapi = new Vapi(this.PUBLIC_KEY);
+    this.setupEventListeners();
+  }
+
+  private setupEventListeners() {
+    this.vapi.on("call-start", () => {
+      console.log("Vapi call started");
+      this.notifyStatus('connected');
+    });
+
+    this.vapi.on("call-end", () => {
+      console.log("Vapi call ended");
+      this.notifyStatus('disconnected');
+    });
+
+    this.vapi.on("speech-start", () => {
+      // Could trigger speaking indicator
+    });
+
+    this.vapi.on("speech-end", () => {
+      // Could stop speaking indicator
+    });
+
+    this.vapi.on("message", (message: any) => {
+      if (message.type === "transcript" && message.transcriptType === "final") {
+        const entry: TranscriptEntry = {
+          id: `tr_${Date.now()}`,
+          timestamp: Date.now(),
+          speakerId: message.role === "assistant" ? "tara" : "user",
+          speakerName: message.role === "assistant" ? "Tara AI" : "User",
+          text: message.transcript,
+          isFinal: true,
+          // Note: Bias detection would typically come from a separate analysis stream
+          // For now we'll just pass the raw transcript
+        };
+        this.listeners.forEach(l => l(entry));
+      }
+    });
+    
+    this.vapi.on("error", (e) => {
+      console.error("Vapi error:", e);
+      this.notifyStatus('failed');
+    });
+  }
 
   async init(config?: AudioConfig) {
-    console.log('Audio Adapter Initialized', config);
-    await new Promise(resolve => setTimeout(resolve, 500));
+    console.log('Vapi Adapter Initialized', config);
   }
 
   async joinSession(sessionId: string, participant: Partial<Participant>) {
-    console.log(`Joining session ${sessionId} as ${participant.name}`);
-    await new Promise(resolve => setTimeout(resolve, 800));
-    this.notifyStatus('connected');
+    console.log(`Joining session ${sessionId} with Vapi`);
+    this.notifyStatus('connecting');
     
-    // Start simulated transcript stream
-    this.startSimulation();
-    
-    return {
-      id: sessionId,
-      status: 'connected' as const,
-      participants: [
-        { id: 'p1', name: 'Current User', role: participant.role || 'Employee', status: 'connected', hasConsented: false },
-        { id: 'p2', name: 'Sarah Manager', role: 'Manager', status: 'connected', hasConsented: true },
-        { id: 'p3', name: 'David HR', role: 'HR', status: 'connected', hasConsented: true }
-      ] as Participant[]
-    };
+    try {
+      await this.vapi.start(this.ASSISTANT_ID);
+      
+      this.currentSessionId = sessionId;
+      
+      return {
+        id: sessionId,
+        status: 'connected' as const,
+        participants: [
+          { id: 'p1', name: participant.name || 'User', role: participant.role || 'Employee', status: 'connected', hasConsented: false },
+          // In a real app, we'd sync these from the backend
+          { id: 'p2', name: 'Tara AI', role: 'HR', status: 'connected', hasConsented: true } 
+        ] as Participant[]
+      };
+    } catch (error) {
+      console.error("Failed to join Vapi session:", error);
+      this.notifyStatus('failed');
+      throw error;
+    }
   }
 
   async leaveSession() {
-    console.log('Leaving session');
+    console.log('Leaving Vapi session');
+    this.vapi.stop();
     this.notifyStatus('disconnected');
-    if (this.interval) clearInterval(this.interval);
   }
 
   async startRecording() {
-    console.log('Recording started');
+    // Vapi handles recording automatically if configured in dashboard
+    console.log('Recording marker started');
   }
 
   async stopRecording() {
-    console.log('Recording stopped');
-    return "rec_123456789";
+    console.log('Recording marker stopped');
+    return "rec_vapi_123"; 
   }
 
   async captureConsentPhrase(name: string) {
-    console.log(`Capturing consent phrase for ${name}`);
-    await new Promise(resolve => setTimeout(resolve, 1500)); // Simulate speaking time
+    // In a real scenario, we'd listen for specific keywords
+    // For now, we simulate success after a short delay
+    await new Promise(resolve => setTimeout(resolve, 1000)); 
     return true;
   }
 
@@ -103,7 +162,7 @@ export class MockAudioAdapter implements AudioAdapter {
   }
 
   toggleMute(isMuted: boolean) {
-    console.log(`Microphone ${isMuted ? 'muted' : 'unmuted'}`);
+    this.vapi.setMuted(isMuted);
   }
 
   onTranscript(callback: (entry: TranscriptEntry) => void) {
@@ -117,41 +176,6 @@ export class MockAudioAdapter implements AudioAdapter {
   private notifyStatus(status: AudioSession['status']) {
     this.statusListeners.forEach(l => l(status));
   }
-
-  private startSimulation() {
-    const mockDialogue = [
-      { speaker: 'Sarah Manager', text: "Hi everyone, thanks for joining. Let's get started with the review." },
-      { speaker: 'David HR', text: "I'm here to document the process. Please proceed." },
-      { speaker: 'Current User', text: "Thanks Sarah. I've prepared my self-assessment." },
-      { speaker: 'Sarah Manager', text: "Great. Looking at your OKRs, you hit 120% on the sales target. That's impressive." },
-      { speaker: 'Sarah Manager', text: "However, I feel you were a bit aggressive in the team meetings.", bias: { type: 'aggression', suggestion: 'Consider rephrasing: "passionate" or "assertive" instead of aggressive.' } },
-    ];
-
-    let index = 0;
-    this.interval = setInterval(() => {
-      if (index >= mockDialogue.length) {
-        // Loop or stop? Let's loop for activity
-        index = 0;
-      }
-      const line = mockDialogue[index];
-      const entry: TranscriptEntry = {
-        id: `tr_${Date.now()}`,
-        timestamp: Date.now(),
-        speakerId: line.speaker === 'Current User' ? 'p1' : line.speaker === 'Sarah Manager' ? 'p2' : 'p3',
-        speakerName: line.speaker,
-        text: line.text,
-        isFinal: true,
-        biasDetected: line.bias ? {
-          type: line.bias.type as any,
-          confidence: 0.85,
-          suggestion: line.bias.suggestion
-        } : undefined
-      };
-      
-      this.listeners.forEach(l => l(entry));
-      index++;
-    }, 5000);
-  }
 }
 
-export const audioAdapter = new MockAudioAdapter();
+export const audioAdapter = new VapiAudioAdapter();
